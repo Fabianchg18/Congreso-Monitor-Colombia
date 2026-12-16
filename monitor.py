@@ -4,6 +4,20 @@ from faster_whisper import WhisperModel
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+print("Verificando dependencias...", flush=True)
+
+for comando in [
+    ["node", "--version"],
+    ["yt-dlp", "--version"],
+    ["ffmpeg", "-version"]
+]:
+    try:
+        resultado = subprocess.check_output(
+            comando, stderr=subprocess.STDOUT, text=True
+        )
+        print(resultado.splitlines()[0], flush=True)
+    except Exception as e:
+        print(f"ERROR: {comando[0]}: {e}", flush=True)
 DB = ROOT / 'monitor.db'
 
 with sqlite3.connect(DB) as c:
