@@ -34,7 +34,7 @@ def worker(sala, url):
             audio = subprocess.check_output(
                [
     'yt-dlp',
-    '--js-runtimes', 'node',
+    '--js-runtimes', 'deno',
     '--no-playlist',
     '-f', 'bestaudio/best',
     '-g', url
