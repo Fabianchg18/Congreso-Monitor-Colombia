@@ -25,7 +25,8 @@ with sqlite3.connect(DB) as c:
 
 print("Cargando modelo Whisper...", flush=True)
 model = WhisperModel('base', device='cpu', compute_type='int8')
-print("Modelo Whisper cargado correctamente", flush=True)lock = threading.Lock()
+print("Modelo Whisper cargado correctamente", flush=True)
+lock = threading.Lock()
 N = 16000 * 2 * 30
 
 def worker(sala, url):
