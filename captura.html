@@ -1,1 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Monitor Legislativo Colombia</title>
 
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #101827;
+    color: white;
+    padding: 30px;
+}
+
+.panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.tarjeta {
+    background: #1e293b;
+    padding: 25px;
+    border-radius: 12px;
+}
+
+button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 12px;
+    margin: 5px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.detener {
+    background: #dc2626;
+}
+
+progress {
+    width: 100%;
+    height: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Monitor Legislativo Inteligente</h1>
+<p>Captura simultánea de las sesiones del Congreso</p>
+
+<div class="panel">
+
+    <div class="tarjeta">
+        <h2>Senado</h2>
+
+        <button onclick="capturar('senado')">
+            Capturar audio del Senado
+        </button>
+
+        <button class="detener"
+                onclick="detener('senado')">
+            Detener
+        </button>
+
+        <p id="estado-senado">Sin conexión</p>
+        <progress id="nivel-senado" max="100" value="0">
+        </progress>
+    </div>
+
+    <div class="tarjeta">
+        <h2>Cámara de Representantes</h2>
+
+        <button onclick="capturar('camara')">
+            Capturar audio de Cámara
+        </button>
+
+        <button class="detener"
+                onclick="detener('camara')">
+            Detener
+        </button>
+
+        <p id="estado-camara">Sin conexión</p>
+        <progress id="nivel-camara" max="100" value="0">
+        </progress>
+    </div>
+
+</div>
+
+<script>
+
+const sesiones = {};
+
+async function capturar(sala) {
+
+    detener(sala);
+
+    const estado = document.getElementById(
+        "estado-" + sala
+    );
+
+    try {
+
+        const stream =
+            await navigator.mediaDevices.getDisplayMedia({
+                video: true,
+                audio: true
+            });
+
+        if (stream.getAudioTracks().length === 0) {
+
+            stream.getTracks().forEach(t => t.stop());
+
+            estado.textContent =
+                "Debes seleccionar compartir audio.";
+
+            return;
+        }
+
+        const contexto = new AudioContext();
+
+        await contexto.resume();
+
+        const fuente =
+            contexto.createMediaStreamSource(stream);
+
+        const analizador = contexto.createAnalyser();
+
+        analizador.fftSize = 1024;
+
+        fuente.connect(analizador);
+
+        const datos = new Uint8Array(
+            analizador.fftSize
+        );
+
+        const sesion = {
+            stream,
+            contexto,
+            animacion: null
+        };
+
+        sesiones[sala] = sesion;
+
+        estado.textContent = "Audio conectado";
+
+        function medir() {
+
+            if (sesiones[sala] !== sesion) return;
+
+            analizador.getByteTimeDomainData(datos);
+
+            let suma = 0;
+
+            for (const valor of datos) {
+                suma += ((valor - 128) / 128) ** 2;
+            }
+
+            const nivel = Math.sqrt(
+                suma / datos.length
+            );
+
+            document.getElementById(
+                "nivel-" + sala
+            ).value = Math.min(100, nivel * 300);
+
+            sesion.animacion =
+                requestAnimationFrame(medir);
+        }
+
+        stream.getTracks().forEach(track => {
+            track.addEventListener("ended", () => {
+                if (sesiones[sala] === sesion) {
+                    detener(sala);
+                }
+            });
+        });
+
+        medir();
+
+    } catch (error) {
+
+        estado.textContent = "Error: " + error.message;
+    }
+}
+
+function detener(sala) {
+
+    const sesion = sesiones[sala];
+
+    if (sesion) {
+
+        delete sesiones[sala];
+
+        cancelAnimationFrame(sesion.animacion);
+
+        sesion.stream.getTracks().forEach(
+            track => track.stop()
+        );
+
+        sesion.contexto.close();
+    }
+
+    document.getElementById(
+        "estado-" + sala
+    ).textContent = "Captura detenida";
+
+    document.getElementById(
+        "nivel-" + sala
+    ).value = 0;
+}
+
+</script>
+
+</body>
+</html>
