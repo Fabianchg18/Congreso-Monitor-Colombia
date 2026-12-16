@@ -6,6 +6,8 @@ import time
 import re
 import io
 import wave
+import select
+import os
 
 from datetime import datetime, timezone
 from faster_whisper import WhisperModel
@@ -13,24 +15,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "monitor.db"
-
-print("Verificando dependencias...", flush=True)
-
-for comando in [
-    ["deno", "--version"],
-    ["yt-dlp", "--version"],
-    ["ffmpeg", "-version"]
-]:
-    try:
-        resultado = subprocess.check_output(
-            comando,
-            stderr=subprocess.STDOUT,
-            text=True
-        )
-        print(resultado.splitlines()[0], flush=True)
-
-    except Exception as e:
-        print(f"ERROR: {comando[0]}: {e}", flush=True)
 
 with sqlite3.connect(DB) as c:
     c.execute("""
@@ -54,72 +38,95 @@ model = WhisperModel(
 print("Modelo Whisper cargado correctamente", flush=True)
 
 lock = threading.Lock()
+N = 16000 * 2 * 15
 
-N = 16000 * 2 * 5
 
 def worker(sala, url):
 
     while True:
 
-        p = None
+        descarga = None
+        conversion = None
 
         try:
 
-            print(
-                f"{sala}: Conectando con YouTube...",
-                flush=True
-            )
+            print(f"{sala}: Iniciando descarga directa", flush=True)
 
-            audio = subprocess.check_output(
+            descarga = subprocess.Popen(
                 [
                     "yt-dlp",
                     "--js-runtimes", "deno",
                     "--no-playlist",
                     "--socket-timeout", "30",
+                    "--hls-prefer-native",
+                    "--no-progress",
                     "-f", "bestaudio/best",
-                    "-g", url
+                    "-o", "-",
+                    url
                 ],
-                text=True,
-                timeout=90
-            ).strip().splitlines()[0]
-
-            print(
-                f"{sala}: Fuente de audio encontrada",
-                flush=True
+                stdout=subprocess.PIPE
             )
 
-            p = subprocess.Popen(
+            conversion = subprocess.Popen(
                 [
                     "ffmpeg",
                     "-nostdin",
-                    "-loglevel", "error",
-                    "-rw_timeout", "30000000",
-                    "-i", audio,
+                    "-loglevel", "warning",
+                    "-i", "pipe:0",
                     "-vn",
                     "-ac", "1",
                     "-ar", "16000",
                     "-f", "s16le",
                     "pipe:1"
                 ],
+                stdin=descarga.stdout,
                 stdout=subprocess.PIPE
             )
 
+            descarga.stdout.close()
+
+            print(f"{sala}: Esperando audio PCM...", flush=True)
+
             while True:
 
-                print(
-                    f"{sala}: Esperando audio de YouTube...",
-                    flush=True
-                )
+                raw = bytearray()
 
-                raw = p.stdout.read(N)
+                while len(raw) < N:
+
+                    disponibles, _, _ = select.select(
+                        [conversion.stdout], [], [], 60
+                    )
+
+                    if not disponibles:
+                        raise TimeoutError(
+                            "No se recibió audio durante 60 segundos"
+                        )
+
+                    bloque = os.read(
+                        conversion.stdout.fileno(),
+                        N - len(raw)
+                    )
+
+                    if not bloque:
+                        break
+
+                    raw.extend(bloque)
+
+                if not raw:
+                    raise RuntimeError(
+                        "La fuente no entregó audio"
+                    )
+
+                if len(raw) % 2:
+                    raw = raw[:-1]
+
+                if not raw:
+                    continue
 
                 print(
                     f"{sala}: Audio recibido: {len(raw)} bytes",
                     flush=True
                 )
-
-                if not raw:
-                    break
 
                 fecha = datetime.now(timezone.utc).isoformat()
 
@@ -134,20 +141,21 @@ def worker(sala, url):
                 buf.seek(0)
 
                 print(
-                    f"{sala}: Procesando audio con Whisper...",
+                    f"{sala}: Transcribiendo...",
                     flush=True
                 )
 
                 with lock:
 
-                    segs, _ = model.transcribe(
+                    segmentos, _ = model.transcribe(
                         buf,
                         language="es",
-                        vad_filter=True
+                        vad_filter=True,
+                        beam_size=1
                     )
 
                     texto = " ".join(
-                        s.text.strip() for s in segs
+                        s.text.strip() for s in segmentos
                     )
 
                 if texto:
@@ -169,16 +177,12 @@ def worker(sala, url):
                             (sala, fecha, texto, alerta)
                         )
 
-                    print(
-                        sala,
-                        fecha,
-                        texto,
-                        flush=True
-                    )
+                    print(sala, fecha, texto, flush=True)
 
                 else:
+
                     print(
-                        f"{sala}: No se detectó voz",
+                        f"{sala}: Sin voz detectada",
                         flush=True
                     )
 
@@ -191,15 +195,17 @@ def worker(sala, url):
 
         finally:
 
-            if p is not None:
+            for proceso in [conversion, descarga]:
 
-                if p.poll() is None:
-                    p.kill()
+                if proceso is not None:
 
-                p.wait()
+                    if proceso.poll() is None:
+                        proceso.kill()
 
-                if p.stdout is not None:
-                    p.stdout.close()
+                    proceso.wait()
+
+                    if proceso.stdout is not None:
+                        proceso.stdout.close()
 
         print(
             f"{sala}: Reconectando en 15 segundos...",
