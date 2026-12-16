@@ -18,7 +18,13 @@ def worker(sala, url):
         p = None
         try:
             audio = subprocess.check_output(
-                ['yt-dlp', '--no-playlist', '-f', 'bestaudio/best', '-g', url],
+               [
+    'yt-dlp',
+    '--js-runtimes', 'node',
+    '--no-playlist',
+    '-f', 'bestaudio/best',
+    '-g', url
+],
                 text=True
             ).strip().splitlines()[0]
 
