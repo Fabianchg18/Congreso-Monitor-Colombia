@@ -52,8 +52,9 @@ def worker(sala, url):
             )
 
             while True:
-                raw = p.stdout.read(N)
-
+print(f"{sala}: Esperando audio de YouTube...", flush=True)
+raw = p.stdout.read(N)
+print(f"{sala}: Audio recibido: {len(raw)} bytes", flush=True)
                 if not raw:
                     break
 
