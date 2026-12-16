@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent
 print("Verificando dependencias...", flush=True)
 
 for comando in [
-    ["node", "--version"],
+    ["deno", "--version"],
     ["yt-dlp", "--version"],
     ["ffmpeg", "-version"]
 ]:
