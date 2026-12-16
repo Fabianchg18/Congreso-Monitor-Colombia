@@ -33,6 +33,7 @@ def worker(sala, url):
     while True:
         p = None
         try:
+            print(f"{sala}: Conectando con YouTube...", flush=True)
             audio = subprocess.check_output(
                [
     'yt-dlp',
