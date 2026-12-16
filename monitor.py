@@ -23,8 +23,9 @@ DB = ROOT / 'monitor.db'
 with sqlite3.connect(DB) as c:
     c.execute('CREATE TABLE IF NOT EXISTS segmentos (id INTEGER PRIMARY KEY, sala TEXT, fecha TEXT, texto TEXT, alerta TEXT)')
 
-model = WhisperModel('small', device='cpu', compute_type='int8')
-lock = threading.Lock()
+print("Cargando modelo Whisper...", flush=True)
+model = WhisperModel('base', device='cpu', compute_type='int8')
+print("Modelo Whisper cargado correctamente", flush=True)lock = threading.Lock()
 N = 16000 * 2 * 30
 
 def worker(sala, url):
