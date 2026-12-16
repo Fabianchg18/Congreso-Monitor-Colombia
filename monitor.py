@@ -55,8 +55,7 @@ print("Modelo Whisper cargado correctamente", flush=True)
 
 lock = threading.Lock()
 
-N = 16000 * 2 * 30
-
+N = 16000 * 2 * 5
 
 def worker(sala, url):
 
